@@ -146,11 +146,11 @@ struct TouchZones {
     mutating func move(x: Double, width: Double) -> Int? {
         guard width > 0 else { return nil }
         let point = min(max(x, 0), width.nextDown)
-        let third = width / 3
-        var next = min(2, Int(point / third))
+        let boundary = width / 3
+        var next = point < boundary ? 0 : 1
         if let current, next != current {
-            if next > current && point < Double(current + 1) * third + hysteresis { next = current }
-            if next < current && point > Double(current) * third - hysteresis { next = current }
+            if next == 1 && point < boundary + hysteresis { next = current }
+            if next == 0 && point > boundary - hysteresis { next = current }
         }
         guard next != current else { return nil }
         current = next

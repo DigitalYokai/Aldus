@@ -15,6 +15,10 @@ struct ContentView: View {
     @State private var text = ""
     @State private var showingReader = false
     @Environment(\.scenePhase) private var scenePhase
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    private var compactPhoneLayout: Bool { UIDevice.current.userInterfaceIdiom == .phone && horizontalSizeClass == .compact }
+    #endif
     private let sample = "It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.\n\nHowever little known the feelings or views of such a man may be on his first entering a neighbourhood, this truth is so well fixed in the minds of the surrounding families, that he is considered the rightful property of some one or other of their daughters."
     var body: some View {
         Group {
@@ -34,7 +38,13 @@ struct ContentView: View {
                     }
                     Text("Sample from Pride and Prejudice by Jane Austen, public domain.")
                         .font(.caption).foregroundStyle(.secondary)
-                }.padding(32).frame(maxWidth: 720, maxHeight: 760)
+                }
+                #if os(iOS)
+                .padding(compactPhoneLayout ? 20 : 32)
+                .frame(maxWidth: 720, maxHeight: compactPhoneLayout ? .infinity : 760)
+                #else
+                .padding(32).frame(maxWidth: 720, maxHeight: 760)
+                #endif
             }
         }
         .frame(minWidth: 320, minHeight: 420)
@@ -122,16 +132,18 @@ struct ThumbControl: View {
     var body: some View {
         GeometryReader { geo in
             HStack(spacing: 0) {
-                ForEach(Array(["REWIND", "HOLD TO READ", "PAUSE"].enumerated()), id: \.offset) { item in
-                    Text(item.element).font(.caption.weight(.medium)).frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(zones.current == item.offset ? Color.primary.opacity(0.12) : Color.clear)
-                }
+                Text("REWIND").font(.caption.weight(.medium))
+                    .frame(width: geo.size.width / 3).frame(maxHeight: .infinity)
+                    .background(zones.current == 0 ? Color.primary.opacity(0.12) : Color.clear)
+                Text("HOLD TO READ").font(.caption.weight(.medium))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(zones.current == 1 ? Color.primary.opacity(0.12) : Color.clear)
             }.background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
             .overlay(TouchSurface { location in
                 guard let location else { zones.reset(); engine.pause(); return }
                 guard let next = zones.move(x: Double(location.x), width: Double(geo.size.width)) else { return }
                 UISelectionFeedbackGenerator().selectionChanged()
-                switch next { case 0: engine.rewind(); case 1: engine.forward(); default: engine.pause() }
+                if next == 0 { engine.rewind() } else { engine.forward() }
             })
         }.onDisappear { zones.reset(); engine.pause() }
     }
@@ -201,3 +213,13 @@ struct KeyCapture: NSViewRepresentable {
     }
 }
 #endif
+
+#Preview("Editor") {
+    ContentView()
+}
+
+#Preview("Reader") {
+    let engine = ReadingEngine()
+    engine.load("A quiet moment for reading.")
+    return ReaderView(engine: engine, exit: {})
+}

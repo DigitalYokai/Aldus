@@ -30,7 +30,7 @@ final class ReaderTests: XCTestCase {
         XCTAssertEqual(zones.move(x: 89, width: 300), 0)
         XCTAssertNil(zones.move(x: 105, width: 300))
         XCTAssertEqual(zones.move(x: 111, width: 300), 1)
-        XCTAssertEqual(zones.move(x: 250, width: 300), 2)
+        XCTAssertNil(zones.move(x: 250, width: 300))
         XCTAssertEqual(zones.move(x: 10, width: 300), 0)
         zones.reset(); XCTAssertNil(zones.current)
         XCTAssertEqual(zones.move(x: 150, width: 300), 1)
