@@ -64,6 +64,31 @@ final class ReaderTests: XCTestCase {
         engine.pause(); XCTAssertEqual(engine.state, .completed)
         engine.forward(); XCTAssertEqual(engine.index, 0); XCTAssertEqual(engine.state, .reading); engine.pause()
     }
+    @MainActor func testRewindUsesFixedRateAcrossTokenTypes() async {
+        let clock = TestClock()
+        var config = TimingConfiguration()
+        config.rewindWPM = 400
+        let engine = ReadingEngine(clock: clock, configuration: config)
+        engine.load("start a extraordinary, word!\n\nend")
+        engine.forward(); await clock.waitForRegistrations(1)
+        for registration in 2...5 {
+            clock.advance(.seconds(10))
+            await clock.waitForRegistrations(registration)
+        }
+        XCTAssertEqual(engine.index, 4)
+        engine.rewind(); await clock.waitForRegistrations(6)
+        for registration in 6...10 {
+            XCTAssertEqual(clock.lastDeadline, clock.now() + .milliseconds(150), "Rewind interval at index \(engine.index)")
+            clock.advance(.milliseconds(150))
+            if registration < 10 {
+                await clock.waitForRegistrations(registration + 1)
+                XCTAssertEqual(engine.index, 9 - registration)
+            } else {
+                await waitForState(engine, .paused)
+                XCTAssertEqual(engine.index, 0)
+            }
+        }
+    }
     @MainActor func testSpeedChangeCancelsOldWake() async {
         let clock = TestClock(); let engine = ReadingEngine(clock: clock)
         engine.load("normal another third"); engine.forward(); await clock.waitForRegistrations(1)
@@ -89,12 +114,15 @@ final class TestClock: ReadingClock, @unchecked Sendable {
     private var instant: Duration = .zero
     private var waiters: [(Duration, CheckedContinuation<Void, Error>)] = []
     private var registrations = 0
+    private var recordedDeadline: Duration = .zero
+    var lastDeadline: Duration { lock.withLock { recordedDeadline } }
     private var registrationWaiters: [(Int, CheckedContinuation<Void, Never>)] = []
     func now() -> Duration { lock.withLock { instant } }
     func sleep(until deadline: Duration) async throws {
         try await withCheckedThrowingContinuation { continuation in
             let ready: [CheckedContinuation<Void, Never>] = lock.withLock {
                 registrations += 1
+                recordedDeadline = deadline
                 if deadline <= instant { continuation.resume() } else { waiters.append((deadline, continuation)) }
                 let ready = registrationWaiters.filter { $0.0 <= registrations }.map(\.1)
                 registrationWaiters.removeAll { $0.0 <= registrations }

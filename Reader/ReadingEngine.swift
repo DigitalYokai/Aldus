@@ -115,7 +115,12 @@ struct ContinuousReadingClock: ReadingClock {
             guard let self else { return }
             var deadline = self.clock.now()
             while !Task.isCancelled, self.generation == run, let token = self.current {
-                let interval = self.configuration.interval(for: token, wpm: speed ?? self.wpm)
+                let interval: Duration
+                if direction == .rewinding {
+                    interval = .seconds(60.0 / Double(max(1, speed ?? self.configuration.rewindWPM)))
+                } else {
+                    interval = self.configuration.interval(for: token, wpm: speed ?? self.wpm)
+                }
                 deadline += interval
                 do { try await self.clock.sleep(until: deadline) } catch { return }
                 guard !Task.isCancelled, self.generation == run else { return }
